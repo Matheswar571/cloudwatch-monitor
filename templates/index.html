@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>System Metrics Dashboard</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 32px;
+    }
+
+    header h1 {
+      font-size: 22px;
+      font-weight: 600;
+      color: #fff;
+      letter-spacing: -0.3px;
+    }
+
+    .live-badge {
+      background: #16a34a22;
+      border: 1px solid #16a34a55;
+      color: #4ade80;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .live-dot {
+      width: 7px; height: 7px;
+      background: #4ade80;
+      border-radius: 50%;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: #1a1d27;
+      border: 1px solid #2d3148;
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .card-label {
+      font-size: 12px;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 10px;
+    }
+
+    .card-value {
+      font-size: 36px;
+      font-weight: 700;
+      line-height: 1;
+      margin-bottom: 6px;
+    }
+
+    .card-sub {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    .bar-wrap {
+      background: #0f1117;
+      border-radius: 6px;
+      height: 6px;
+      margin-top: 12px;
+      overflow: hidden;
+    }
+
+    .bar {
+      height: 100%;
+      border-radius: 6px;
+      transition: width 0.6s ease;
+    }
+
+    .cpu-color   { color: #60a5fa; }
+    .mem-color   { color: #a78bfa; }
+    .disk-color  { color: #34d399; }
+    .net-color   { color: #fb923c; }
+
+    .bar-cpu   { background: #60a5fa; }
+    .bar-mem   { background: #a78bfa; }
+    .bar-disk  { background: #34d399; }
+
+    .chart-card {
+      background: #1a1d27;
+      border: 1px solid #2d3148;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+
+    .chart-title {
+      font-size: 13px;
+      color: #94a3b8;
+      margin-bottom: 16px;
+    }
+
+    canvas { width: 100% !important; }
+
+    .timestamp {
+      text-align: center;
+      font-size: 12px;
+      color: #334155;
+      margin-top: 24px;
+    }
+
+    .alert-box {
+      background: #7f1d1d22;
+      border: 1px solid #7f1d1d88;
+      color: #fca5a5;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 13px;
+      margin-bottom: 16px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>&#x1F4CA; System Metrics Dashboard</h1>
+    <div class="live-badge">
+      <span class="live-dot"></span> LIVE
+    </div>
+  </header>
+
+  <div id="alert-box" class="alert-box">&#x26A0;&#xFE0F; <span id="alert-msg"></span></div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="card-label">CPU Usage</div>
+      <div class="card-value cpu-color" id="cpu-val">—</div>
+      <div class="card-sub">percent used</div>
+      <div class="bar-wrap"><div class="bar bar-cpu" id="cpu-bar" style="width:0%"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Memory</div>
+      <div class="card-value mem-color" id="mem-val">—</div>
+      <div class="card-sub" id="mem-sub">— GB used</div>
+      <div class="bar-wrap"><div class="bar bar-mem" id="mem-bar" style="width:0%"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Disk Usage</div>
+      <div class="card-value disk-color" id="disk-val">—</div>
+      <div class="card-sub" id="disk-sub">— GB used</div>
+      <div class="bar-wrap"><div class="bar bar-disk" id="disk-bar" style="width:0%"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Network</div>
+      <div class="card-value net-color" id="net-sent">—</div>
+      <div class="card-sub" id="net-recv">&#x2193; — MB received</div>
+    </div>
+  </div>
+
+  <div class="chart-card">
+    <div class="chart-title">CPU &amp; Memory — Last 30 readings</div>
+    <canvas id="chart" height="100"></canvas>
+  </div>
+
+  <div class="timestamp" id="ts">Last updated: —</div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script>
+    const labels = [];
+    const cpuData = [];
+    const memData = [];
+    const MAX = 30;
+
+    const ctx = document.getElementById('chart').getContext('2d');
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: 'CPU %',
+            data: cpuData,
+            borderColor: '#60a5fa',
+            backgroundColor: '#60a5fa18',
+            tension: 0.4, fill: true, pointRadius: 0, borderWidth: 2
+          },
+          {
+            label: 'Memory %',
+            data: memData,
+            borderColor: '#a78bfa',
+            backgroundColor: '#a78bfa18',
+            tension: 0.4, fill: true, pointRadius: 0, borderWidth: 2
+          }
+        ]
+      },
+      options: {
+        animation: false,
+        responsive: true,
+        scales: {
+          x: { ticks: { color: '#475569', maxTicksLimit: 6 }, grid: { color: '#1e2535' } },
+          y: { min: 0, max: 100, ticks: { color: '#475569', callback: v => v + '%' }, grid: { color: '#1e2535' } }
+        },
+        plugins: { legend: { labels: { color: '#94a3b8', boxWidth: 12 } } }
+      }
+    });
+
+    function showAlert(msg) {
+      const box = document.getElementById('alert-box');
+      document.getElementById('alert-msg').textContent = msg;
+      box.style.display = 'block';
+      setTimeout(() => box.style.display = 'none', 5000);
+    }
+
+    async function fetchMetrics() {
+      try {
+        const res = await fetch('/api/metrics');
+        const d = await res.json();
+
+        document.getElementById('cpu-val').textContent  = d.cpu_percent + '%';
+        document.getElementById('cpu-bar').style.width  = d.cpu_percent + '%';
+        document.getElementById('mem-val').textContent  = d.memory_percent + '%';
+        document.getElementById('mem-bar').style.width  = d.memory_percent + '%';
+        document.getElementById('mem-sub').textContent  = d.memory_used_gb + ' / ' + d.memory_total_gb + ' GB';
+        document.getElementById('disk-val').textContent = d.disk_percent + '%';
+        document.getElementById('disk-bar').style.width = d.disk_percent + '%';
+        document.getElementById('disk-sub').textContent = d.disk_used_gb + ' / ' + d.disk_total_gb + ' GB';
+        document.getElementById('net-sent').textContent = '↑ ' + d.net_sent_mb + ' MB';
+        document.getElementById('net-recv').textContent = '↓ ' + d.net_recv_mb + ' MB received';
+        document.getElementById('ts').textContent = 'Last updated: ' + d.timestamp;
+
+        if (d.cpu_percent > 80) showAlert('CPU usage above 80% — consider scaling up.');
+        if (d.memory_percent > 85) showAlert('Memory usage above 85% — check for memory leaks.');
+
+        if (labels.length >= MAX) { labels.shift(); cpuData.shift(); memData.shift(); }
+        labels.push(d.timestamp);
+        cpuData.push(d.cpu_percent);
+        memData.push(d.memory_percent);
+        chart.update();
+      } catch(e) {
+        console.error('Metrics fetch failed', e);
+      }
+    }
+
+    fetchMetrics();
+    setInterval(fetchMetrics, 3000);
+  </script>
+</body>
+</html>
